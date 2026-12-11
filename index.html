@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Senora City – FiveM Analyst Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #0b0f19; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background-color: #111827; border: 1px solid #1f2937; border-radius: 0.75rem; }
+    .tab-active { background-color: #2563eb; color: #ffffff; }
+    .tab-inactive { background-color: #1f2937; color: #9ca3af; }
+    .tab-inactive:hover { background-color: #374151; color: #f3f4f6; }
+    textarea, input, select { background-color: #0f172a; border: 1px solid #334155; color: #f8fafc; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: #3b82f6; }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-6">
+    <!-- Header -->
+    <header class="card p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 text-xs font-semibold rounded bg-blue-600/20 text-blue-400 border border-blue-500/30">INTERN // ANALYSE-TEAM</span>
+          <span class="text-xs text-slate-400">Regelwerk-Stand: Senora City</span>
+        </div>
+        <h1 class="text-2xl font-bold text-white mt-1">Senora City – Analysten-Arbeitsplatz</h1>
+        <p class="text-sm text-slate-400">Live-Check (§ 1.0–1.5), Hash-Datenbank, 12-Dienste-Parser & Sicherheitsbann-Tracker</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="exportAllData()" class="px-3 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">JSON Backup Export</button>
+        <label class="px-3 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 cursor-pointer">
+          JSON Import
+          <input type="file" accept=".json" onchange="importAllData(event)" class="hidden" />
+        </label>
+      </div>
+    </header>
+
+    <!-- Navigation -->
+    <nav class="flex flex-wrap gap-2">
+      <button id="btn-live" onclick="switchTab('live')" class="tab-active px-4 py-2 rounded-lg text-sm font-medium transition">1. Live-Analyse & Protokoll</button>
+      <button id="btn-hashes" onclick="switchTab('hashes')" class="tab-inactive px-4 py-2 rounded-lg text-sm font-medium transition">2. Hash- & Mod-Datenbank</button>
+      <button id="btn-services" onclick="switchTab('services')" class="tab-inactive px-4 py-2 rounded-lg text-sm font-medium transition">3. 12 Pflicht-Dienste (§ 1.1)</button>
+      <button id="btn-bans" onclick="switchTab('bans')" class="tab-inactive px-4 py-2 rounded-lg text-sm font-medium transition">4. Sicherheitsbanns & PC-Resets (§ 1.2 / § 1.4)</button>
+    </nav>
+
+    <!-- TAB 1: LIVE-ANALYSE -->
+    <section id="tab-live" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Linke Spalte: Timer & Spielerdaten -->
+      <div class="space-y-6">
+        <div class="card p-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-white">Warteraum-Frist (§ 1.0 Analysepflicht)</h2>
+            <span class="text-xs text-amber-400 font-medium">Max. 10 Sek.</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Nach Aufforderung muss der Spieler binnen 10 Sekunden im Analyse-Warteraum sein.</p>
+          <div class="my-4 flex items-center justify-between bg-slate-950 p-4 rounded-lg border border-slate-800">
+            <span id="timer-display" class="text-4xl font-mono font-bold text-emerald-400">10.0s</span>
+            <div class="flex gap-2">
+              <button onclick="startTimer()" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white">Start</button>
+              <button onclick="resetTimer()" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">Reset</button>
+            </div>
+          </div>
+          <p id="timer-status" class="text-xs text-slate-400">Bereit zum Starten.</p>
+        </div>
+
+        <div class="card p-5 space-y-3">
+          <h2 class="text-base font-semibold text-white">Fall-Stammdaten</h2>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Spielername / Ingame-ID</label>
+            <input id="case-player" oninput="updateReport()" type="text" placeholder="z. B. Max Mustermann | ID: 142" class="w-full px-3 py-2 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Discord-ID / FiveM-License</label>
+            <input id="case-identifier" oninput="updateReport()" type="text" placeholder="z. B. 123456789012345678 / license:..." class="w-full px-3 py-2 rounded-lg text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Anlass der Analyse</label>
+            <select id="case-reason" onchange="updateReport()" class="w-full px-3 py-2 rounded-lg text-sm">
+              <option value="Verdacht auf Client-Modifikationen (§ 1.1)">Verdacht auf Client-Modifikationen (§ 1.1)</option>
+              <option value="Verdacht auf WASD-/Movement-Tweaks (§ 1.3)">Verdacht auf WASD-/Movement-Tweaks (§ 1.3)</option>
+              <option value="Fraktionsanalyse (§ 1.0 Analysepflicht)">Fraktionsanalyse (§ 1.0 Analysepflicht)</option>
+              <option value="PC-Reset / Hardware-Änderung Ticket (§ 1.2)">PC-Reset / Hardware-Änderung Ticket (§ 1.2)</option>
+              <option value="Verdacht auf Spoofing / Bannumgehung (§ 1.5)">Verdacht auf Spoofing / Bannumgehung (§ 1.5)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Ergebnis / Maßnahme</label>
+            <select id="case-outcome" onchange="updateReport()" class="w-full px-3 py-2 rounded-lg text-sm">
+              <option value="Ohne Befund – Freigegeben">Ohne Befund – Freigegeben</option>
+              <option value="Verstoß § 1.1 (Verbotene Client-Modifikation) – Bann">Verstoß § 1.1 (Verbotene Client-Modifikation) – Bann</option>
+              <option value="Verstoß § 1.3 (Verbotene Tweaks / Makros) – Bann">Verstoß § 1.3 (Verbotene Tweaks / Makros) – Bann</option>
+              <option value="Verstoß § 1.1 Analysepflicht (Verweigerung / Frist > 10s) – Permabann">Verstoß § 1.1 Analysepflicht (Verweigerung / Frist > 10s) – Permabann</option>
+              <option value="Sicherheitsbann (§ 1.4 – 14 Tage Frist für Ticket/Reset)">Sicherheitsbann (§ 1.4 – 14 Tage Frist für Ticket/Reset)</option>
+              <option value="Verstoß § 1.5 (Spoofing / Lizenzmanipulation) – Ausschluss">Verstoß § 1.5 (Spoofing / Lizenzmanipulation) – Ausschluss</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mittlere Spalte: Checkliste -->
+      <div class="card p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold text-white">Prüf-Checkliste (Senora City)</h2>
+          <button onclick="resetChecklist()" class="text-xs text-slate-400 hover:text-white">Zurücksetzen</button>
+        </div>
+        <div id="checklist-container" class="space-y-2.5 text-sm"></div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Interne Fundstellen / Hashes / Auffälligkeiten</label>
+          <textarea id="case-notes" oninput="updateReport()" rows="5" placeholder="z. B. water.xml modifiziert, Hash ae7a9bb8..., Dienst SysMain deaktiviert..." class="w-full px-3 py-2 rounded-lg text-sm"></textarea>
+        </div>
+      </div>
+
+      <!-- Rechte Spalte: Discord-Bericht -->
+      <div class="card p-5 flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-white">Internes Analyse-Protokoll</h2>
+            <span class="text-xs text-rose-400">§ 1.0: Nicht an Spieler senden!</span>
+          </div>
+          <textarea id="report-output" readonly rows="16" class="w-full px-3 py-2 rounded-lg text-xs font-mono text-slate-200"></textarea>
+        </div>
+        <button onclick="copyReport()" id="copy-report-btn" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition">
+          Protokoll für Discord kopieren
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: HASH-DATENBANK -->
+    <section id="tab-hashes" class="hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="text-base font-semibold text-white mb-3">Neuen Hash / Mod-Eintrag speichern</h2>
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <input id="hash-name" type="text" placeholder="Dateiname (z. B. pack.rpf)" class="px-3 py-2 rounded-lg text-sm" />
+          <input id="hash-value" type="text" placeholder="MD5 oder SHA-256 Hash" class="px-3 py-2 rounded-lg text-sm font-mono" />
+          <select id="hash-status" class="px-3 py-2 rounded-lg text-sm">
+            <option value="VERBOTEN">VERBOTEN</option>
+            <option value="VERDÄCHTIG">VERDÄCHTIG</option>
+            <option value="ERLAUBT">ERLAUBT</option>
+          </select>
+          <input id="hash-rule" type="text" placeholder="Regelbezug (z. B. § 1.1 Pedlights)" class="px-3 py-2 rounded-lg text-sm" />
+          <button onclick="addHashEntry()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white">Hinzufügen</button>
+        </div>
+        <input id="hash-note" type="text" placeholder="Optionale Notiz (z. B. Enthält No_Ped_Lights + No_Water)" class="w-full mt-3 px-3 py-2 rounded-lg text-sm" />
+      </div>
+
+      <div class="card p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <h2 class="text-base font-semibold text-white">Bekannte Hashes & Modifikationen</h2>
+          <input id="hash-search" oninput="renderHashes()" type="text" placeholder="Nach Hash, Dateiname oder Regel suchen..." class="w-full md:w-96 px-3 py-2 rounded-lg text-sm" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3">Dateiname</th>
+                <th class="py-2.5 px-3">Hash (SHA-256 / MD5)</th>
+                <th class="py-2.5 px-3">Regelwerk</th>
+                <th class="py-2.5 px-3">Notiz</th>
+                <th class="py-2.5 px-3 text-right">Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="hash-table-body" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: 12 PFLICHT-DIENSTE -->
+    <section id="tab-services" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">PowerShell-Abfrage für den Spieler</h2>
+          <p class="text-xs text-slate-400 mt-1">Lass den Spieler diesen Befehl in PowerShell ausführen und das Ergebnis hier rechts einfügen:</p>
+        </div>
+        <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 flex items-center justify-between gap-2">
+          <code id="ps-command" class="text-xs font-mono text-blue-400 break-all">Get-Service SysMain,Dnscache,DusmSvc,WinDefend,DPS,PcaSvc,Appinfo,BFE,mpssvc,EventLog,DiagTrack,CDPSvc | Select-Object Name,Status | Format-Table -AutoSize</code>
+          <button onclick="copyPsCommand()" class="shrink-0 px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-xs font-medium text-white">Kopieren</button>
+        </div>
+        <div>
+          <h3 class="text-sm font-semibold text-white mb-2">Die 12 Pflicht-Systemdienste (§ 1.1)</h3>
+          <div id="service-badges" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+        </div>
+      </div>
+
+      <div class="card p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold text-white">Ausgabe-Parser</h2>
+          <button onclick="document.getElementById('ps-input').value=''; parseServices();" class="text-xs text-slate-400 hover:text-white">Leeren</button>
+        </div>
+        <textarea id="ps-input" oninput="parseServices()" rows="8" placeholder="Hier die PowerShell-Ausgabe des Spielers einfügen..." class="w-full px-3 py-2 rounded-lg text-xs font-mono"></textarea>
+        <div id="service-result" class="p-4 rounded-lg bg-slate-950 border border-slate-800 text-sm text-slate-300">
+          Füge oben die PowerShell-Ausgabe ein, um automatisch zu prüfen, ob alle 12 Dienste auf <strong>Running</strong> stehen.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SICHERHEITSBANNS & PC-RESETS -->
+    <section id="tab-bans" class="hidden space-y-6">
+      <div class="card p-5">
+        <h2 class="text-base font-semibold text-white mb-1">Sicherheitsbann & 14-Tage-Frist erfassen (§ 1.2 & § 1.4)</h2>
+        <p class="text-xs text-slate-400 mb-4">Wird innerhalb von 14 Tagen kein Analysten-Ticket erstellt oder PC-Reset gemeldet, wird der Sicherheitsbann in einen Modding-Bann umgewandelt.</p>
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <input id="ban-player" type="text" placeholder="Spielername / Discord-Tag" class="px-3 py-2 rounded-lg text-sm" />
+          <input id="ban-date" type="date" class="px-3 py-2 rounded-lg text-sm" />
+          <input id="ban-reason" type="text" placeholder="Grund (z. B. Unbekannter PC-Reset)" class="px-3 py-2 rounded-lg text-sm" />
+          <button onclick="addBanEntry()" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white">Frist berechnen & speichern</button>
+        </div>
+      </div>
+
+      <div class="card p-5">
+        <h2 class="text-base font-semibold text-white mb-4">Aktive Sicherheitsbanns & Fristen</h2>
+        <div id="ban-list" class="space-y-3"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const REQUIRED_SERVICES = [
+      "SysMain", "Dnscache", "DusmSvc", "WinDefend", "DPS", "PcaSvc",
+      "Appinfo", "BFE", "mpssvc", "EventLog", "DiagTrack", "CDPSvc"
+    ];
+
+    const CHECKLIST_ITEMS = [
+      { id: "c1", text: "Warteraum-Frist eingehalten (innerhalb 10 Sek. erschienen – § 1.0)" },
+      { id: "c2", text: "Kein Custom Windows / modifiziertes Betriebssystem erkannt (§ 1.1)" },
+      { id: "c3", text: "Alle 12 Pflicht-Systemdienste aktiv / Running (§ 1.1)" },
+      { id: "c4", text: "Keine verbotenen Mods (Pedlights, ClearWater, Bloodfx, Tracer, Kill Effects, NoBush – § 1.1)" },
+      { id: "c5", text: "Keine verbotenen WASD-/Movement-Tweaks, Makros oder Input-Delay-Tools (§ 1.3)" },
+      { id: "c6", text: "Keine Hinweise auf Spoofing, HWID- oder Lizenzmanipulation (§ 1.5)" },
+      { id: "c7", text: "Letzter PC-Reset / Hardware-Wechsel wurde ordnungsgemäß per Ticket gemeldet (§ 1.2)" }
+    ];
+
+    const DEFAULT_HASHES = [
+      {
+        id: 1,
+        name: "PrudaSettings - JAM - FPS V8 {No_Ped_Lights+No_Water}.rpf",
+        hash: "ae7a9bb86e65c018949a8bbd976ae7686c18a00690416e13c0458819dbe59a5e",
+        status: "VERBOTEN",
+        rule: "§ 1.1 (Pedlights & ClearWater)",
+        note: "SHA-256 aus VirusTotal | MD5: 2e116beaeb866fc20e146508420cd10a"
+      },
+      {
+        id: 2,
+        name: "water.xml / timecycle_mods_4.xml (ClearWater Mod)",
+        hash: "DATEINAME-CHECK",
+        status: "VERBOTEN",
+        rule: "§ 1.1 (ClearWater)",
+        note: "Explizit im Regelwerk unter § 1.1 als verbotene Modifikation genannt"
+      }
+    ];
+
+    let hashes = JSON.parse(localStorage.getItem("sc_hashes")) || DEFAULT_HASHES;
+    let bans = JSON.parse(localStorage.getItem("sc_bans")) || [];
+    let timerInterval = null;
+    let timeLeft = 10.0;
+
+    function switchTab(tab) {
+      ["live", "hashes", "services", "bans"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById("btn-" + t);
+        btn.className = t === tab
+          ? "tab-active px-4 py-2 rounded-lg text-sm font-medium transition"
+          : "tab-inactive px-4 py-2 rounded-lg text-sm font-medium transition";
+      });
+    }
+
+    // Timer
+    function startTimer() {
+      if (timerInterval) return;
+      const display = document.getElementById("timer-display");
+      const status = document.getElementById("timer-status");
+      status.textContent = "Timer läuft...";
+      timerInterval = setInterval(() => {
+        timeLeft = Math.max(0, +(timeLeft - 0.1).toFixed(1));
+        display.textContent = timeLeft.toFixed(1) + "s";
+        if (timeLeft <= 3 && timeLeft > 0) {
+          display.className = "text-4xl font-mono font-bold text-amber-400";
+        }
+        if (timeLeft === 0) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          display.className = "text-4xl font-mono font-bold text-rose-500";
+          status.innerHTML = "<span class='text-rose-400 font-semibold'>FRIST ABGELAUFEN (> 10s)! Gilt als Verweigerung (§ 1.1 Analysepflicht).</span>";
+        }
+      }, 100);
+    }
+
+    function resetTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timeLeft = 10.0;
+      const display = document.getElementById("timer-display");
+      display.textContent = "10.0s";
+      display.className = "text-4xl font-mono font-bold text-emerald-400";
+      document.getElementById("timer-status").textContent = "Bereit zum Starten.";
+    }
+
+    // Checklist & Report
+    function renderChecklist() {
+      const container = document.getElementById("checklist-container");
+      container.innerHTML = CHECKLIST_ITEMS.map(item => `
+        <label class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 cursor-pointer hover:border-slate-700">
+          <input type="checkbox" id="${item.id}" onchange="updateReport()" class="mt-0.5 rounded accent-blue-600" />
+          <span class="text-slate-200 text-xs leading-relaxed">${item.text}</span>
+        </label>
+      `).join("");
+      updateReport();
+    }
+
+    function resetChecklist() {
+      CHECKLIST_ITEMS.forEach(item => {
+        const el = document.getElementById(item.id);
+        if (el) el.checked = false;
+      });
+      document.getElementById("case-notes").value = "";
+      updateReport();
+    }
+
+    function updateReport() {
+      const player = document.getElementById("case-player").value || "Nicht angegeben";
+      const id = document.getElementById("case-identifier").value || "Nicht angegeben";
+      const reason = document.getElementById("case-reason").value;
+      const outcome = document.getElementById("case-outcome").value;
+      const notes = document.getElementById("case-notes").value.trim() || "Keine besonderen Vorkommnisse.";
+      const now = new Date().toLocaleString("de-DE");
+
+      const checks = CHECKLIST_ITEMS.map(item => {
+        const checked = document.getElementById(item.id)?.checked;
+        return `${checked ? "[✅]" : "[❌]"} ${item.text}`;
+      }).join("\n");
+
+      document.getElementById("report-output").value =
+`=== SENORA CITY // ANALYSE-PROTOKOLL ===
+Datum/Uhrzeit: ${now}
+Spieler:       ${player}
+Identifier:    ${id}
+Anlass:        ${reason}
+
+--- PRÜFPUNKTE ---
+${checks}
+
+--- FUNDSTELLEN & NOTIZEN ---
+${notes}
+
+--- ERGEBNIS / MASSNAHME ---
+${outcome}
+(Hinweis gem. § 1.0: Interne Analyse-Details verbleiben im Team.)`;
+    }
+
+    function copyReport() {
+      const text = document.getElementById("report-output").value;
+      navigator.clipboard.writeText(text);
+      const btn = document.getElementById("copy-report-btn");
+      btn.textContent = "Kopiert!";
+      setTimeout(() => btn.textContent = "Protokoll für Discord kopieren", 1500);
+    }
+
+    // Hashes
+    function renderHashes() {
+      const query = document.getElementById("hash-search").value.toLowerCase().trim();
+      const tbody = document.getElementById("hash-table-body");
+      const filtered = hashes.filter(h =>
+        h.name.toLowerCase().includes(query) ||
+        h.hash.toLowerCase().includes(query) ||
+        h.rule.toLowerCase().includes(query) ||
+        h.note.toLowerCase().includes(query)
+      );
+
+      tbody.innerHTML = filtered.map(h => {
+        const badge = h.status === "VERBOTEN"
+          ? "bg-rose-500/20 text-rose-400 border-rose-500/30"
+          : h.status === "VERDÄCHTIG"
+          ? "bg-amber-500/20 text-amber-400 border-amber-500/30"
+          : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30";
+        return `
+          <tr class="hover:bg-slate-900/60">
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 text-xs font-semibold rounded border ${badge}">${h.status}</span></td>
+            <td class="py-2.5 px-3 font-medium text-white">${h.name}</td>
+            <td class="py-2.5 px-3 font-mono text-xs text-slate-300 break-all">${h.hash}</td>
+            <td class="py-2.5 px-3 text-xs text-blue-400">${h.rule}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-400">${h.note}</td>
+            <td class="py-2.5 px-3 text-right">
+              <button onclick="deleteHash(${h.id})" class="text-xs text-rose-400 hover:underline">Löschen</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function addHashEntry() {
+      const name = document.getElementById("hash-name").value.trim();
+      const hash = document.getElementById("hash-value").value.trim().toLowerCase();
+      const status = document.getElementById("hash-status").value;
+      const rule = document.getElementById("hash-rule").value.trim() || "§ 1.1";
+      const note = document.getElementById("hash-note").value.trim();
+      if (!name || !hash) return alert("Bitte mindestens Dateiname und Hash angeben.");
+
+      hashes.unshift({ id: Date.now(), name, hash, status, rule, note });
+      localStorage.setItem("sc_hashes", JSON.stringify(hashes));
+      ["hash-name", "hash-value", "hash-rule", "hash-note"].forEach(id => document.getElementById(id).value = "");
+      renderHashes();
+    }
+
+    function deleteHash(id) {
+      hashes = hashes.filter(h => h.id !== id);
+      localStorage.setItem("sc_hashes", JSON.stringify(hashes));
+      renderHashes();
+    }
+
+    // Services
+    function initServices() {
+      const container = document.getElementById("service-badges");
+      container.innerHTML = REQUIRED_SERVICES.map(s => `
+        <div id="srv-${s}" class="px-3 py-2 rounded bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 flex items-center justify-between">
+          <span>${s}</span>
+          <span class="text-slate-500">?</span>
+        </div>
+      `).join("");
+    }
+
+    function copyPsCommand() {
+      navigator.clipboard.writeText(document.getElementById("ps-command").textContent);
+    }
+
+    function parseServices() {
+      const raw = document.getElementById("ps-input").value;
+      const resultBox = document.getElementById("service-result");
+      if (!raw.trim()) {
+        initServices();
+        resultBox.innerHTML = "Füge oben die PowerShell-Ausgabe ein, um automatisch zu prüfen, ob alle 12 Dienste auf <strong>Running</strong> stehen.";
+        return;
+      }
+
+      let missingOrStopped = [];
+      REQUIRED_SERVICES.forEach(srv => {
+        const badge = document.getElementById("srv-" + srv);
+        const regex = new RegExp(`\\b${srv}\\b\\s+(Running|Stopped|Paused)`, "i");
+        const match = raw.match(regex);
+        if (match && match[1].toLowerCase() === "running") {
+          badge.className = "px-3 py-2 rounded bg-emerald-950/40 border border-emerald-500/40 text-xs font-mono text-emerald-300 flex items-center justify-between";
+          badge.innerHTML = `<span>${srv}</span><span>OK</span>`;
+        } else {
+          const state = match ? match[1] : "FEHLT";
+          missingOrStopped.push(`${srv} (${state})`);
+          badge.className = "px-3 py-2 rounded bg-rose-950/50 border border-rose-500/50 text-xs font-mono text-rose-300 flex items-center justify-between";
+          badge.innerHTML = `<span>${srv}</span><span>${state}</span>`;
+        }
+      });
+
+      if (missingOrStopped.length === 0) {
+        resultBox.innerHTML = "<span class='text-emerald-400 font-semibold'>Alle 12 Pflicht-Systemdienste laufen (Running).</span>";
+      } else {
+        resultBox.innerHTML = `<span class='text-rose-400 font-semibold'>Auffälligkeit (§ 1.1):</span> Folgende Dienste laufen nicht oder fehlen:<br><span class='font-mono text-xs text-rose-300'>${missingOrStopped.join(", ")}</span>`;
+      }
+    }
+
+    // Sicherheitsbanns
+    function addBanEntry() {
+      const player = document.getElementById("ban-player").value.trim();
+      const date = document.getElementById("ban-date").value;
+      const reason = document.getElementById("ban-reason").value.trim() || "Sicherheitsbann (§ 1.4)";
+      if (!player || !date) return alert("Bitte Spielername und Bann-Datum angeben.");
+
+      bans.unshift({ id: Date.now(), player, date, reason });
+      localStorage.setItem("sc_bans", JSON.stringify(bans));
+      document.getElementById("ban-player").value = "";
+      document.getElementById("ban-reason").value = "";
+      renderBans();
+    }
+
+    function deleteBan(id) {
+      bans = bans.filter(b => b.id !== id);
+      localStorage.setItem("sc_bans", JSON.stringify(bans));
+      renderBans();
+    }
+
+    function renderBans() {
+      const list = document.getElementById("ban-list");
+      if (bans.length === 0) {
+        list.innerHTML = "<p class='text-xs text-slate-400'>Keine aktiven Sicherheitsbanns eingetragen.</p>";
+        return;
+      }
+
+      list.innerHTML = bans.map(b => {
+        const start = new Date(b.date + "T00:00:00");
+        const deadline = new Date(start.getTime() + 14 * 24 * 60 * 60 * 1000);
+        const diffDays = Math.ceil((deadline - new Date()) / (1000 * 60 * 60 * 24));
+        const statusText = diffDays < 0
+          ? `<span class="text-rose-400 font-semibold">Frist abgelaufen (${Math.abs(diffDays)} Tage drüber) → In Modding-Bann umwandeln (§ 1.4)!</span>`
+          : `<span class="text-amber-400 font-semibold">Noch ${diffDays} Tag(e) Frist (bis ${deadline.toLocaleDateString("de-DE")})</span>`;
+
+        return `
+          <div class="p-3.5 rounded-lg bg-slate-950 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-2">
+            <div>
+              <div class="font-semibold text-white text-sm">${b.player} <span class="text-xs font-normal text-slate-400">– ${b.reason}</span></div>
+              <div class="text-xs text-slate-400 mt-0.5">Bann-Datum: ${start.toLocaleDateString("de-DE")} | ${statusText}</div>
+            </div>
+            <button onclick="deleteBan(${b.id})" class="self-start md:self-center text-xs text-rose-400 hover:underline">Entfernen</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Export / Import
+    function exportAllData() {
+      const data = { hashes, bans, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "senora-analyst-backup.json";
+      a.click();
+    }
+
+    function importAllData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed.hashes)) {
+            hashes = parsed.hashes;
+            localStorage.setItem("sc_hashes", JSON.stringify(hashes));
+          }
+          if (Array.isArray(parsed.bans)) {
+            bans = parsed.bans;
+            localStorage.setItem("sc_bans", JSON.stringify(bans));
+          }
+          renderHashes();
+          renderBans();
+          alert("Backup erfolgreich importiert!");
+        } catch {
+          alert("Ungültige JSON-Datei.");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Init
+    document.getElementById("ban-date").valueAsDate = new Date();
+    renderChecklist();
+    renderHashes();
+    initServices();
+    renderBans();
+  </script>
+</body>
+</html>
